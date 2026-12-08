@@ -3,6 +3,8 @@
 **Live demo: [dwijjoshi14.github.io/plc-can-motor-rig](https://dwijjoshi14.github.io/plc-can-motor-rig/)** —
 a recorded bench session replayed in the browser. No install, nothing to run.
 
+[![The replay demo: a speed gauge at 2000 rpm, the PLC state machine, both watchdogs live, and a trace of the whole session](docs/live-demo.png)](https://dwijjoshi14.github.io/plc-can-motor-rig/)
+
 [![ci](https://github.com/dwijjoshi14/plc-can-motor-rig/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dwijjoshi14/plc-can-motor-rig/actions/workflows/ci.yml)
 
 A bench rig for a motor control bus. The message contract is a DBC file, not a paragraph

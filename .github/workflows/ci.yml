@@ -29,10 +29,18 @@ jobs:
       - name: Unit tests
         run: python -m pytest
 
+      - name: Replay the PLC program against the Python reference
+        # The structured text and the reference model have to agree scan by scan. This is
+        # what stops two implementations of the same logic from drifting apart.
+        run: python -m rigcan.replay
+
       - name: Acceptance checks against the simulated rig
         # The same script runs on the bench with --interface and --channel, so CI
         # verifies the exact procedure the hardware session will use.
         run: python -m rigcan.check --simulate
+
+      - name: Acceptance checks with the PLC program on the bus
+        run: python -m rigcan.check --simulate --plc
 
       - name: Show the simulated rig's own view of the bus
         run: python -m rigcan.sim --seconds 1

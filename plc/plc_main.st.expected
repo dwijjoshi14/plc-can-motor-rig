@@ -1,0 +1,28 @@
+# Interface the tool publishes from plc_main.st, one entry per TYPE member.
+#
+# tool/st_io.py reads plc_main.st and refuses to generate a scenario file unless these
+# members exist with these types. Editing the structured text without updating this list
+# therefore fails the replay, which is the point: the two sides cannot drift apart in
+# silence. Format is one entry per line, `io_type member : type`.
+ST_RigIn heartbeat : BOOL
+ST_RigIn estop_stop : BOOL
+ST_RigIn estop_reset : BOOL
+ST_RigIn drive_seen : BOOL
+ST_RigIn drive_fault : BOOL
+ST_RigIn drive_latched : BOOL
+ST_RigIn drive_temp : REAL
+ST_RigIn start_button : BOOL
+ST_RigIn stop_button : BOOL
+ST_RigIn reset_button : BOOL
+ST_RigIn guard_closed : BOOL
+ST_RigIn speed_setpoint : INT
+ST_RigIn reverse : BOOL
+ST_RigIn quick_stop : BOOL
+ST_RigOut heartbeat : BOOL
+ST_RigOut estop_release : BOOL
+ST_RigOut speed_rpm : INT
+ST_RigOut enable : BOOL
+ST_RigOut reverse : BOOL
+ST_RigOut quick_stop : BOOL
+ST_RigOut reset_drive : BOOL
+ST_RigOut run : BOOL

@@ -109,6 +109,32 @@ Four independent mechanisms, in the order they act:
    to send it. A reset that succeeds while a fault condition is still present is the
    classic way to turn a fault into damage.
 
+## PLC behaviour
+
+The program is [`plc/plc_main.st`](../plc/plc_main.st). It is written for a 10 to 20 ms
+cyclic task and owns four things: the heartbeat, the enable latch, the speed demand and
+fault supervision.
+
+**Start and stop.** The latch sets on a rising edge of start while the guard is closed,
+and every stop condition is evaluated in the same scan, in this order: stop button, guard
+open, drive fault, latched e-stop. Stop therefore always wins over start, and a start after
+a fault needs both the operator and an accepted reset.
+
+**Heartbeat.** 250 ms, not the 500 ms node period the DBC lists for `NODE_HEARTBEAT`. Half
+the period means three drive watchdog windows (1.5 s) fit inside one second of PLC
+latency, so a stalled scan trips the watchdog late rather than early. A PLC that is
+powered but not in RUN sends nothing, which leaves the command timeout as the only
+protection, and that is the case the day 1 checks exercise.
+
+**Reset, hold to confirm.** The reset needs the button held for 500 ms, a drive at or
+below its 80 C re-arm temperature, and it emits exactly one `CMD_FAULT_RESET` and one
+`ESTOP_BROADCAST` reset command. It does not repeat them while the button stays down. A
+short bump clears nothing.
+
+**What the program does not do.** It does not reimplement the drive's watchdogs. The drive
+stops itself on a command timeout and on a lost heartbeat whether the program is correct
+or not. The program is a second line of defence, not the only one.
+
 ## Wiring, for when the hardware arrives
 
 Two wires plus a common ground: CAN_H and CAN_L, twisted pair, with 120 ohm termination

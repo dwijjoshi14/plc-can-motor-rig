@@ -47,6 +47,13 @@ class Checker:
     drive_status_frames: int = 0
     _command = (0, 0, 0, 0)  # speed, enable, reverse, quick_stop
     _next_keepalive = 0.0
+    #: The PLC program sharing this process with the simulated nodes. When set, the
+    #: checks drive it through its operator inputs rather than sending commands directly,
+    #: which is what a bench session does with buttons and a setpoint.
+    _plc: object | None = None
+    #: When the PLC program is in control, the host stops sending anything. Its keep alive
+    #: would otherwise fight the program for the drive and the run would test nothing.
+    _silent: bool = False
 
     # ---- plumbing -----------------------------------------------------------
 
@@ -90,7 +97,7 @@ class Checker:
     def pump(self, timeout: float) -> None:
         """Read what is waiting and re-send the speed command as a keep alive."""
         now = time.monotonic()
-        if now >= self._next_keepalive:
+        if not self._silent and now >= self._next_keepalive:
             self._send_speed_now()
         frame = self.bus.recv(timeout=timeout)
         if frame is None or frame.is_error_frame:
@@ -123,6 +130,31 @@ class Checker:
 
     def check(self, name: str, predicate, timeout: float, description: str) -> None:
         self.record(name, self.wait_for(predicate, timeout, description))
+
+    # ---- operator calls on the PLC under test ------------------------------
+
+    @property
+    def plc(self):
+        """The PLC program on the bus, which is the structured text from plc/plc_main.st."""
+        if self._plc is None:
+            raise RuntimeError("this check needs the PLC program on the bus")
+        return self._plc
+
+    def plcc(self, method: str, *args) -> None:
+        getattr(self.plc, method)(*args)
+
+    def press(self, button: str, hold: float = 0.3) -> None:
+        """Hold a control for a while, then release it, pumping the bus meanwhile.
+
+        A bench operator holds a button for a fraction of a second, and the reset's guard
+        window is measured on that hold, so the hold itself has to be real time here.
+        """
+        setattr(self.plc, button, True)
+        deadline = time.monotonic() + hold
+        while time.monotonic() < deadline:
+            self.pump(self.poll)
+        setattr(self.plc, button, False)
+        self.pump(self.poll)
 
     # ---- the checks --------------------------------------------------------
 
@@ -265,7 +297,7 @@ class Checker:
             "actual speed close to 600 rpm",
         )
         self.send_speed(0, quick_stop=True)
-        return self.results
+        return list(self.results)
 
     def _wait_fault_clear(self, timeout: float) -> bool:
         deadline = time.monotonic() + timeout
@@ -274,6 +306,130 @@ class Checker:
             if self.latest_status is not None and int(self.latest_status["fault_code"]) == 0:
                 return True
         return False
+
+    # ---- day 2: the same rig, driven through the PLC program ---------------
+
+    def run_plc(self) -> list[Result]:
+        """Prove the PLC program can start, run and protect the motor on the bus.
+
+        Same bus, same drive model, same checker as day 1. The only difference is that
+        commands come from the structured text program through its operator inputs, so a
+        pass here means the program in `plc/plc_main.st` actually controls something.
+        """
+        start = self._phase_start()
+        # From here the program is the only controller on the bus.
+        self._silent = True
+        # A fresh view of the bus, so a repeated run on one bench starts where the first
+        # run did instead of inheriting the last run's state.
+        self.plcc("begin")
+        self.plc.stop_requested = False
+        self.plc.quick_stop_requested = False
+        cleared = self._wait_fault_clear(2.0)
+        self.record(
+            "the rig starts idle and fault free for the PLC phase",
+            (
+                cleared,
+                "no latched fault when the program takes over" if cleared
+                else "a fault was still latched when the program took over",
+            ),
+        )
+        self.check(
+            "the PLC program is talking",
+            lambda: int(spec.NodeId.PLC) in self.heartbeats,
+            2.0,
+            "a NODE_HEARTBEAT from the running program",
+        )
+        self.check(
+            "the drive is idle before the operator does anything",
+            lambda: self.latest_status is not None
+            and abs(float(self.latest_status["actual_rpm"])) <= 5
+            and int(self.latest_status["fault_code"]) == 0,
+            4.0,
+            "zero speed and no fault before the program drives it",
+        )
+
+        self.plc.setpoint_rpm = 1200
+        self.press("start_button")
+        self.check(
+            "PLC: start runs the motor at the setpoint",
+            lambda: self.latest_status is not None
+            and abs(float(self.latest_status["actual_rpm"]) - 1200) <= 30,
+            8.0,
+            "actual speed within 30 rpm of 1200 through the program's latch",
+        )
+
+        self.press("stop_button")
+        self.check(
+            "PLC: stop ramps the motor down",
+            lambda: self.latest_status is not None
+            and abs(float(self.latest_status["actual_rpm"])) <= 10,
+            6.0,
+            "speed within 10 rpm of zero after a stop",
+        )
+
+        self.plc.setpoint_rpm = 900
+        self.press("start_button")
+        self.check(
+            "PLC: the motor runs again after a stop",
+            lambda: self.latest_status is not None
+            and abs(float(self.latest_status["actual_rpm"]) - 900) <= 30,
+            8.0,
+            "actual speed within 30 rpm of 900",
+        )
+
+        # An emergency stop from any node has to reach the drive and latch there.
+        self.send_estop(EstopCommand.STOP)
+        self.check(
+            "PLC: an e-stop latches the drive",
+            lambda: self.latest_status is not None
+            and int(self.latest_status["fault_code"]) == int(FaultCode.ESTOP),
+            2.0,
+            f"drive fault {int(FaultCode.ESTOP)}",
+        )
+        self.record(
+            "PLC: a latched e-stop keeps the motor stopped",
+            self.wait_for(
+                lambda: self.latest_status is not None
+                and abs(float(self.latest_status["actual_rpm"])) <= 5,
+                2.0,
+                "zero speed while the fault is latched",
+            ),
+        )
+
+        # The operator holds reset for longer than the program's guard window, and the
+        # program releases the e-stop itself, so the motor can come back without a second
+        # tool. A shorter press must not clear anything, and that is checked below.
+        self.press("reset_button", hold=0.15)
+        premature = self._wait_fault_clear(0.4)
+        self.record(
+            "PLC: a short press does not clear a latched e-stop",
+            (not premature, "fault stayed latched" if not premature else "cleared too early"),
+        )
+        self.press("reset_button", hold=0.8)
+        cleared = self.wait_for(
+            lambda: self.latest_status is not None
+            and int(self.latest_status["fault_code"]) == 0,
+            3.0,
+            "drive fault code 0 after the program's reset sequence",
+        )
+        self.record("PLC: the program's reset clears the fault", cleared)
+
+        self.plc.setpoint_rpm = 600
+        self.press("start_button")
+        self.check(
+            "PLC: the rig runs again after the program reset",
+            lambda: self.latest_status is not None
+            and abs(float(self.latest_status["actual_rpm"]) - 600) <= 30,
+            8.0,
+            "actual speed within 30 rpm of 600",
+        )
+        self.press("stop_button")
+        self._silent = False
+        # only the checks this phase added, so the two phases can be concatenated
+        return list(self.results)[start:]
+
+    def _phase_start(self) -> int:
+        return len(self.results)
 
 
 def report(results: list[Result]) -> int:
@@ -299,11 +455,17 @@ def main(argv: list[str] | None = None) -> int:
         help="start the simulated drive and IO nodes in this process first",
     )
     parser.add_argument("--drive-node", type=int, default=DEFAULT_DRIVE_NODE)
+    parser.add_argument(
+        "--plc",
+        action="store_true",
+        help="drive the rig through the structured text PLC program, not directly",
+    )
     args = parser.parse_args(argv)
 
     simulator = None
     sim_bus = None
     test_bus = None
+    plc = None
     try:
         if args.simulate:
             # Two handles on purpose: on the virtual transport a handle never sees its
@@ -311,7 +473,12 @@ def main(argv: list[str] | None = None) -> int:
             sim_bus = open_bus("virtual", args.channel)
             from rigcan.sim import RigSimulator
 
-            simulator = RigSimulator(sim_bus).start()
+            if args.plc:
+                from rigcan.plc import PlcProgram
+
+                # the program runs on the simulator's handle: it is a node on the bus
+                plc = PlcProgram(started_at=time.monotonic())
+            simulator = RigSimulator(sim_bus, plc=plc).start()
             test_bus = open_bus("virtual", args.channel)
             target = f"simulated rig on {describe(test_bus)}"
         else:
@@ -319,10 +486,19 @@ def main(argv: list[str] | None = None) -> int:
             simulator = None
             target = f"rig on {describe(test_bus)}"
 
-        print(f"checking the {target}, drive node {args.drive_node}")
+        variant = "PLC program" if args.plc else "host commands"
+        print(f"checking the {target}, drive node {args.drive_node}, driven by {variant}")
         print()
-        checker = Checker(bus=test_bus, drive_node=args.drive_node)
-        return report(checker.run())
+        checker = Checker(bus=test_bus, drive_node=args.drive_node, _plc=plc)
+        # Each phase returns its own results: a checker that accumulated them would report
+        # the first phase twice.
+        results = checker.run()
+        if args.plc:
+            # The program is on the bus for both phases. Phase one sends commands from the
+            # host and is the day 1 procedure unchanged; phase two drives the same rig
+            # through the program's own operator inputs.
+            results = results + checker.run_plc()
+        return report(results)
     finally:
         if simulator is not None:
             simulator.stop()

@@ -27,12 +27,16 @@ class RigSimulator:
         io: IoNode | None = None,
         tick: float = 0.01,
         plc_heartbeat: bool = True,
+        plc: object | None = None,
     ) -> None:
         self.bus = bus
         self.drive = drive or DriveNode()
         self.io = io or IoNode()
         self.tick = tick
         self.plc_heartbeat = plc_heartbeat
+        #: A `rigcan.plc.PlcProgram` running the structured text program. When one is
+        #: given it is the PLC on the bus, and the stand-in heartbeat above is not sent.
+        self.plc = plc
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.started_at = time.monotonic()
@@ -75,10 +79,38 @@ class RigSimulator:
             dt = now - last
             last = now
             self.step(now, dt)
+            # The program runs after the nodes have emitted, so the command it produces
+            # goes out in the same scan the status it reacts to was sent.
+            if self.plc is not None and self.plc.running:
+                for message in self.plc.step(now, dt):
+                    self._emit_from_plc(message, now)
             time.sleep(self.tick)
 
+    def _emit_from_plc(self, message: spec.Message, now: float) -> None:
+        """Send a frame from the program, and let the nodes in this process see it.
+
+        On a bench the PLC is a separate node, so its frames reach the drive through the
+        wire. Here the program shares this process's bus handle, and a python-can handle
+        never receives its own transmissions, so the frame is also applied locally. Both
+        paths are needed: the send is what an external host tool or analyser sees, the
+        local apply is what the drive model acts on.
+        """
+        frame = can.Message(
+            arbitration_id=message.frame_id, data=message.data, is_extended_id=False
+        )
+        self.bus.send(frame)
+        self.handle(frame, now)
+
     def step(self, now: float, dt: float) -> None:
-        """One scan: receive everything waiting, then emit whatever is due."""
+        """One scan: receive, run both nodes, then emit whatever is due.
+
+        The PLC program runs here, in the same scan, after the nodes have updated. That
+        order matters: on a real bench the nodes broadcast on their own clocks and the
+        PLC reads whatever is in its receive buffer at scan start. Running the program
+        before the nodes emit instead would make every frame the program reads one scan
+        old, which is fine in principle but hides the drive's very first status frame
+        behind a one scan lag that makes the first start request fail.
+        """
         self._drain(now)
         self.drive.step(now, dt)
         self.io.step(now, dt)
@@ -99,7 +131,10 @@ class RigSimulator:
             self._send(self.io.heartbeat_frame(now))
             self._next_io_heartbeat = now + spec.HEARTBEAT_PERIOD
 
-        if self.plc_heartbeat and now >= self._next_plc_heartbeat:
+        # A program that is not in RUN does not heartbeat. The stand-in covers that case so
+        # the bus still looks like a live PLC that has stopped running its program.
+        stand_in = self.plc is None or not self.plc.running
+        if stand_in and self.plc_heartbeat and now >= self._next_plc_heartbeat:
             self._send(
                 spec.encode(
                     "NODE_HEARTBEAT",
@@ -110,7 +145,7 @@ class RigSimulator:
                 )
             )
             self._next_plc_heartbeat = now + spec.HEARTBEAT_PERIOD
-        if now >= self._next_plc_status:
+        if self.plc is None and now >= self._next_plc_status:
             self._send(
                 spec.encode(
                     "PLC_STATUS",
@@ -127,6 +162,8 @@ class RigSimulator:
             frame = self.bus.recv(timeout=0)
             if frame is None:
                 return
+            if self.plc is not None:
+                self.plc.on_frame(frame)
             self.handle(frame, now)
 
     def handle(self, frame: can.Message, now: float) -> None:
@@ -168,13 +205,21 @@ class RigSimulator:
             self.io.estop_active = command == int(spec.EstopCommand.STOP)
 
     def _send(self, message: spec.Message) -> None:
-        self.bus.send(
-            can.Message(
-                arbitration_id=message.frame_id,
-                data=message.data,
-                is_extended_id=False,
-            )
+        """Put a node's frame on the bus, and let the embedded PLC program see it.
+
+        The program shares this process's handle, and a python-can handle never receives
+        its own transmissions, so without the local delivery the program would never see a
+        single status frame. On a bench the drive is a separate node and the wire does
+        this.
+        """
+        frame = can.Message(
+            arbitration_id=message.frame_id,
+            data=message.data,
+            is_extended_id=False,
         )
+        self.bus.send(frame)
+        if self.plc is not None:
+            self.plc.on_frame(frame)
 
 
 def main() -> int:
@@ -189,24 +234,55 @@ def main() -> int:
         action="store_true",
         help="stay quiet as the PLC, to watch the drive's heartbeat watchdog trip",
     )
+    parser.add_argument(
+        "--plc",
+        action="store_true",
+        help="run the structured text PLC program here instead of a heartbeat stand-in",
+    )
+    parser.add_argument("--setpoint", type=int, default=0, help="PLC setpoint in rpm")
+    parser.add_argument("--start", action="store_true", help="press start once the drive is up")
     parser.add_argument("--seconds", type=float, default=0.0, help="run time, 0 is forever")
     args = parser.parse_args()
 
     bus = open_bus(args.interface, args.channel)
-    simulator = RigSimulator(bus, plc_heartbeat=not args.no_plc_heartbeat).start()
+    plc = None
+    if args.plc:
+        from rigcan.plc import PlcProgram
+
+        plc = PlcProgram(setpoint_rpm=args.setpoint, started_at=time.monotonic())
+    simulator = RigSimulator(
+        bus, plc_heartbeat=not args.no_plc_heartbeat, plc=plc
+    ).start()
+    if plc is not None and args.start:
+        time.sleep(0.5)
+        plc.begin()
+        plc.start_button = True
+        time.sleep(0.2)
+        plc.start_button = False
     print(f"simulated nodes on {describe(bus)}", flush=True)
     try:
         if args.seconds:
             time.sleep(args.seconds)
+            print(
+                f"drive {simulator.drive.state.name:9s} "
+                f"{simulator.drive.actual_rpm:7.0f} rpm  "
+                f"fault {simulator.drive.fault.name}",
+                flush=True,
+            )
         else:
             while True:
                 time.sleep(0.5)
-                print(
+                line = (
                     f"drive {simulator.drive.state.name:9s} "
                     f"{simulator.drive.actual_rpm:7.0f} rpm  "
-                    f"fault {simulator.drive.fault.name}",
-                    flush=True,
+                    f"fault {simulator.drive.fault.name}"
                 )
+                if plc is not None:
+                    line += (
+                        f"  plc drive fault {plc.drive_fault} "
+                        f"estop latched {plc.estop_latched}"
+                    )
+                print(line, flush=True)
     except KeyboardInterrupt:
         pass
     finally:

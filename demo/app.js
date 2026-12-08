@@ -287,7 +287,9 @@
     el.driveState.dataset.tone = driveState === 1 ? 'run' : (driveState === 2 ? 'fault' : 'stop');
 
     const faultName = FAULTS[fault] || `fault ${fault}`;
-    el.faultChip.textContent = faultName;
+    // The chip sits in the PLC panel, so it has to say whose fault it is: the drive's,
+    // as reported on the bus and reacted to by the program, not the program's own.
+    el.faultChip.textContent = fault === 0 ? "drive: no fault" : `drive: ${faultName}`;
     el.faultChip.dataset.tone = fault === 0 ? '' : 'fault';
 
     const running = driveState === 1;

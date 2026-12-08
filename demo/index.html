@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAN motor rig: recorded bench session</title>
+<meta name="description" content="Interactive replay of a recorded CAN bus session driving a motor through a PLC state machine, with watchdogs, an emergency stop and a guarded reset.">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b0d10'/><circle cx='16' cy='16' r='8' fill='none' stroke='%23f5a524' stroke-width='2.5' stroke-dasharray='30 20'/></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the replay</a>
+
+<header class="top">
+  <div class="top__id">
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M7 30 A14 14 0 1 1 33 30" fill="none" stroke="#f5a524" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="20" cy="30" r="2.6" fill="#2dd4bf"/>
+    </svg>
+    <div>
+      <h1>CAN motor rig</h1>
+      <p class="sub">Recorded bench session: a PLC program driving a drive node over CAN 2.0A</p>
+    </div>
+  </div>
+  <div class="top__meta">
+    <span class="badge badge--sim" title="Recorded from the in-repository simulator. No hardware was connected.">
+      Simulated replay
+    </span>
+    <a class="link" href="https://github.com/dwijjoshi14/plc-can-motor-rig">Repository</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="stage" aria-label="Live replay">
+    <div class="panel panel--gauge">
+      <div class="panel__head">
+        <h2>Motor</h2>
+        <span class="chip" id="drive-state">stopped</span>
+      </div>
+      <div class="gauge">
+        <svg viewBox="0 0 240 170" role="img" aria-labelledby="gauge-title">
+          <title id="gauge-title">Motor speed gauge, 0 to 3000 rpm</title>
+          <defs>
+            <linearGradient id="arc" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stop-color="#2dd4bf"/>
+              <stop offset="60%" stop-color="#f5a524"/>
+              <stop offset="100%" stop-color="#fb7185"/>
+            </linearGradient>
+          </defs>
+          <path class="gauge__track" d="M28 150 A92 92 0 0 1 212 150"/>
+          <path class="gauge__fill" id="gauge-fill" d="M28 150 A92 92 0 0 1 212 150"/>
+          <g class="gauge__ticks" id="gauge-ticks"></g>
+          <line class="gauge__needle" id="gauge-needle" x1="120" y1="150" x2="120" y2="66"/>
+          <circle class="gauge__hub" cx="120" cy="150" r="5"/>
+        </svg>
+      </div>
+      <div class="gauge__readout">
+        <span class="gauge__value" id="rpm">0</span>
+        <span class="gauge__unit">rpm</span>
+      </div>
+      <dl class="metrics">
+        <div><dt>Current</dt><dd><span id="current">0.0</span> <small>A</small></dd></div>
+        <div><dt>Drive temp</dt><dd><span id="temp">32</span> <small>&deg;C</small></dd></div>
+        <div><dt>Scan</dt><dd><span id="scan">0</span> <small>ms</small></dd></div>
+      </dl>
+    </div>
+
+    <div class="panel panel--plc">
+      <div class="panel__head">
+        <h2>PLC program</h2>
+        <span class="chip" id="fault-chip">no fault</span>
+      </div>
+      <ol class="states" id="states">
+        <li data-state="idle"><b>Idle</b><span>latched, not enabled</span></li>
+        <li data-state="running"><b>Running</b><span>start latched, setpoint applied</span></li>
+        <li data-state="fault"><b>Fault</b><span>latched, reset required</span></li>
+      </ol>
+      <div class="watchdogs">
+        <div class="wd">
+          <div class="wd__label"><span>Command timeout</span><span class="wd__ms" id="wd-cmd-val">1.00 s</span></div>
+          <div class="wd__bar"><i id="wd-cmd"></i></div>
+          <p class="wd__note">No <code>CMD_SPEED</code> for 1 s and the drive stops itself.</p>
+        </div>
+        <div class="wd">
+          <div class="wd__label"><span>Heartbeat watchdog</span><span class="wd__ms" id="wd-hb-val">1.50 s</span></div>
+          <div class="wd__bar"><i id="wd-hb"></i></div>
+          <p class="wd__note">No PLC heartbeat for 1.5 s trips a latched fault.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel panel--trace" aria-label="Speed trace">
+    <div class="panel__head">
+      <h2>Speed and events</h2>
+      <span class="chip chip--quiet" id="clock">0.00 s</span>
+    </div>
+    <div class="trace">
+      <canvas id="trace" height="260"></canvas>
+      <div class="trace__markers" id="markers"></div>
+    </div>
+    <div class="transport">
+      <button id="play" class="btn btn--primary" aria-label="Play or pause the replay">Pause</button>
+      <button id="restart" class="btn" aria-label="Restart the replay">Restart</button>
+      <label class="scrub">
+        <span class="visually-hidden">Position in the recording</span>
+        <input id="scrub" type="range" min="0" max="19000" step="10" value="0">
+      </label>
+      <div class="speeds" role="group" aria-label="Playback speed">
+        <button class="btn btn--tiny" data-speed="1" aria-pressed="true">1x</button>
+        <button class="btn btn--tiny" data-speed="2" aria-pressed="false">2x</button>
+        <button class="btn btn--tiny" data-speed="0.5" aria-pressed="false">0.5x</button>
+      </div>
+    </div>
+    <ul class="events" id="event-list" aria-label="Session events"></ul>
+  </section>
+
+  <section class="panel panel--log" aria-label="CAN frame log">
+    <div class="panel__head">
+      <h2>Bus traffic</h2>
+      <div class="filters" id="filters" role="group" aria-label="Filter messages"></div>
+    </div>
+    <div class="log">
+      <div class="log__head">
+        <span>t</span><span>id</span><span>message</span><span>payload</span>
+      </div>
+      <div class="log__body" id="log"></div>
+    </div>
+  </section>
+
+  <section class="notes">
+    <article>
+      <h2>What you are watching</h2>
+      <p>
+        Every frame below was recorded from the rig's simulator while the structured text
+        program in <code>plc/plc_main.st</code> controlled it. The recording includes a
+        start, a ramp to 2000 rpm, a quick stop, an emergency stop sent from the IO node,
+        a guarded reset, and a controller that goes silent so the drive has to protect
+        itself.
+      </p>
+      <p>
+        The state machine, the watchdogs and the frame decoding are live: they read the
+        recorded bus, they are not scripted. Scrub the timeline and watch the command
+        timeout bar run down when the PLC stops talking.
+      </p>
+    </article>
+    <article>
+      <h2>What it is not</h2>
+      <p>
+        <strong>No hardware was connected.</strong> This is a simulation of the bench, and
+        nothing here validates a real bus, a real drive or a real motor. The termination
+        resistor check, the thermal trip and the measured cycle time on real hardware are
+        outstanding, and the repository says so in its README and in
+        <code>bench/results.json</code>.
+      </p>
+      <p>
+        The acceptance suite that produced this behaviour runs unchanged against hardware:
+        <code>python -m rigcan.check --interface socketcan --channel can0</code>.
+      </p>
+    </article>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Recorded session, CAN 2.0A at 250 kbit/s, 11 bit identifiers. Contract in <code>can/motor_rig.dbc</code>.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

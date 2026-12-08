@@ -1,0 +1,47 @@
+name: pages
+
+# Publishes demo/ as a static site. The demo is a replay of a recorded simulator session:
+# three files and a JSON, no build step, no dependencies, nothing to go stale.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "demo/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail if the demo data is missing
+        # A page that 404s its own data looks broken to every visitor, so the deploy stops
+        # here instead of publishing an empty gauge.
+        run: |
+          test -s demo/data/session.json || { echo "demo/data/session.json missing"; exit 1; }
+          python -c "import json;d=json.load(open('demo/data/session.json'));print(len(d['frames']),'frames',len(d['samples']),'samples')"
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

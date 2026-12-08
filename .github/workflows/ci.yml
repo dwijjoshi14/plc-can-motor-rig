@@ -42,5 +42,28 @@ jobs:
       - name: Acceptance checks with the PLC program on the bus
         run: python -m rigcan.check --simulate --plc
 
+      - name: Commissioning sequence, loopback profile
+        # The two hardware steps report "not run" here, exactly as they will on a bench
+        # with no meter attached. A pass for either of them in this mode would mean the
+        # tool is claiming a measurement it never took, so the tests assert it cannot.
+        run: python -m rigcan.bench --profile loopback --json bench/results-ci.json
+
       - name: Show the simulated rig's own view of the bus
         run: python -m rigcan.sim --seconds 1
+
+      - name: The shipped demo data still builds the demo it describes
+        # demo/data/session.json is what the online replay plays. Regenerating it here
+        # proves the recorder and the committed artifact have not drifted apart.
+        run: |
+          python -m rigcan.record --out /tmp/session.json
+          python - <<'PY'
+          import json
+          import pathlib
+
+          committed = json.loads(pathlib.Path("demo/data/session.json").read_text())
+          fresh = json.loads(pathlib.Path("/tmp/session.json").read_text())
+          assert committed["messages"] == fresh["messages"], "frame definitions changed"
+          assert len(committed["frames"]) > 100
+          assert len(committed["samples"]) > 50
+          print(f"{len(committed['frames'])} frames, {len(committed['samples'])} samples")
+          PY

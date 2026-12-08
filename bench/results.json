@@ -1,0 +1,204 @@
+{
+  "environment": {
+    "mode": "loopback",
+    "transport": "virtual",
+    "channel": "bench",
+    "bitrate": 250000,
+    "started_at": "2026-12-08T18:06:02+00:00",
+    "generator": "python -m rigcan.bench",
+    "hardware_validation": false
+  },
+  "summary": {
+    "steps": 16,
+    "passed": 14,
+    "failed": 0,
+    "not_run": 2
+  },
+  "steps": [
+    {
+      "id": "link",
+      "title": "transport opens",
+      "needs": "link",
+      "status": "pass",
+      "detail": "VirtualBus:Virtual bus channel bench at 250 kbit/s",
+      "expected": "",
+      "measurements": {
+        "transport": "virtual",
+        "channel": "bench",
+        "bitrate": 250000
+      }
+    },
+    {
+      "id": "termination",
+      "title": "bus termination measures 60 ohm",
+      "needs": "hardware",
+      "status": "not_run",
+      "detail": "cannot measure a resistor in software. Power the bus down, meter CAN_H to CAN_L, and pass the reading with --termination-ohms",
+      "expected": "55 to 65 ohm, two 120 ohm terminators in parallel",
+      "measurements": {}
+    },
+    {
+      "id": "nodes",
+      "title": "every node answers",
+      "needs": "link",
+      "status": "pass",
+      "detail": "all nodes heard: 1 PLC, 2 DRIVE, 3 IO",
+      "expected": "heartbeats from nodes 1, 2 and 3",
+      "measurements": {
+        "nodes_found": 3
+      }
+    },
+    {
+      "id": "cadence",
+      "title": "status frames keep their periods",
+      "needs": "link",
+      "status": "pass",
+      "detail": "all three status streams within 25 percent",
+      "expected": "100 / 100 / 200 ms within 25 percent",
+      "measurements": {
+        "drive_status": 109.0,
+        "io_status": 109.0,
+        "plc_status": 203.0
+      }
+    },
+    {
+      "id": "bus_load",
+      "title": "bus load stays sane",
+      "needs": "link",
+      "status": "pass",
+      "detail": "1.8 percent of 250 kbit/s across 79 frames",
+      "expected": "under 60 percent",
+      "measurements": {
+        "load_percent": 1.75,
+        "frames": 79,
+        "error_frames": 0
+      }
+    },
+    {
+      "id": "scan_time",
+      "title": "PLC scan time is inside the cyclic task budget",
+      "needs": "link",
+      "status": "pass",
+      "detail": "0.11 ms per scan",
+      "expected": "under 20 ms",
+      "measurements": {
+        "scan_ms": 0.11
+      }
+    },
+    {
+      "id": "speed_tracking",
+      "title": "setpoint reaches the motor",
+      "needs": "link",
+      "status": "pass",
+      "detail": "settled at 1200 rpm for a 1200 rpm setpoint",
+      "expected": "within 30 rpm of 1200",
+      "measurements": {
+        "actual_rpm": 1200.0
+      }
+    },
+    {
+      "id": "accel",
+      "title": "acceleration matches the documented rate",
+      "needs": "link",
+      "status": "pass",
+      "detail": "1200 rpm/s across 8 samples of the ramp",
+      "expected": "1200 rpm/s within 15 percent",
+      "measurements": {
+        "measured_rpm_per_s": 1200.3,
+        "samples": 8
+      }
+    },
+    {
+      "id": "normal_stop",
+      "title": "stop decelerates at the documented rate",
+      "needs": "link",
+      "status": "pass",
+      "detail": "-1801 rpm/s while stopping from 1800 rpm",
+      "expected": "-1800 rpm/s within 15 percent",
+      "measurements": {
+        "measured_rpm_per_s": -1800.6,
+        "samples": 8
+      }
+    },
+    {
+      "id": "quick_stop",
+      "title": "quick stop uses the fast rate",
+      "needs": "link",
+      "status": "pass",
+      "detail": "-6000 rpm/s while quick stopping from 1800 rpm",
+      "expected": "-6000 rpm/s within 15 percent",
+      "measurements": {
+        "measured_rpm_per_s": -6000.0,
+        "samples": 2
+      }
+    },
+    {
+      "id": "command_timeout",
+      "title": "a silent bus trips the drive",
+      "needs": "link",
+      "status": "pass",
+      "detail": "fault 3 after 1125 ms of silence",
+      "expected": "fault 3 at about 1000 ms",
+      "measurements": {
+        "fault": 3,
+        "elapsed_ms": 1125.0
+      }
+    },
+    {
+      "id": "heartbeat_watchdog",
+      "title": "a stalled PLC trips the heartbeat watchdog",
+      "needs": "link",
+      "status": "pass",
+      "detail": "fault 5 after 1313 ms without a PLC heartbeat",
+      "expected": "fault 5 at about 1500 ms",
+      "measurements": {
+        "fault": 5,
+        "elapsed_ms": 1313.0
+      }
+    },
+    {
+      "id": "estop",
+      "title": "emergency stop latches",
+      "needs": "link",
+      "status": "pass",
+      "detail": "fault latched and the motor stayed stopped after release",
+      "expected": "fault 4, no motion until a guarded reset",
+      "measurements": {
+        "fault": 4
+      }
+    },
+    {
+      "id": "reset_guard",
+      "title": "reset needs the guard byte",
+      "needs": "link",
+      "status": "pass",
+      "detail": "magic 0x00 ignored, fault 4 cleared by the guarded reset",
+      "expected": "magic 0x5A clears, anything else does not",
+      "measurements": {
+        "fault_before": 4
+      }
+    },
+    {
+      "id": "thermal",
+      "title": "overtemperature trips and rearms",
+      "needs": "hardware",
+      "status": "not_run",
+      "detail": "needs the drive heated past 95 C and cooled below 80 C, which no loopback run can do. The model's thermal trip and re-arm temperature are covered by unit tests instead",
+      "expected": "trip at 95 C, reset refused above the 80 C re-arm temperature",
+      "measurements": {}
+    },
+    {
+      "id": "acceptance",
+      "title": "the acceptance suite passes on this bus",
+      "needs": "link",
+      "status": "pass",
+      "detail": "26 of 26 checks passed",
+      "expected": "",
+      "measurements": {
+        "checks": 26,
+        "failed": 0
+      }
+    }
+  ],
+  "notes": []
+}

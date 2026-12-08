@@ -135,15 +135,26 @@ class RigSimulator:
         # the bus still looks like a live PLC that has stopped running its program.
         stand_in = self.plc is None or not self.plc.running
         if stand_in and self.plc_heartbeat and now >= self._next_plc_heartbeat:
-            self._send(
-                spec.encode(
-                    "NODE_HEARTBEAT",
-                    node_id=int(spec.NodeId.PLC),
-                    node_state=int(spec.NodeState.RUNNING),
-                    uptime_s=int(now - self.started_at) & 0xFFFF,
-                    reserved=0,
-                )
+            message = spec.encode(
+                "NODE_HEARTBEAT",
+                node_id=int(spec.NodeId.PLC),
+                node_state=int(spec.NodeState.RUNNING),
+                uptime_s=int(now - self.started_at) & 0xFFFF,
+                reserved=0,
             )
+            frame = can.Message(
+                arbitration_id=message.frame_id,
+                data=message.data,
+                is_extended_id=False,
+            )
+            self.bus.send(frame)
+            # The drive model lives in this process, so the stand-in heartbeat has to be
+            # delivered to it as well. On a bench the wire does this; without the local
+            # delivery a stand-in heartbeat reaches the wire but not the drive, and the
+            # drive's heartbeat watchdog then trips on a PLC that is healthy but not in
+            # RUN. That is the exact case this stand-in exists to model, so it has to
+            # satisfy the watchdog rather than starve it.
+            self.handle(frame, now)
             self._next_plc_heartbeat = now + spec.HEARTBEAT_PERIOD
         if self.plc is None and now >= self._next_plc_status:
             self._send(

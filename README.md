@@ -1,7 +1,8 @@
 # CAN motor rig: drive, IO node, PLC program and an acceptance checker
 
-**Live demo: [dwijjoshi14.github.io/plc-can-motor-rig](https://dwijjoshi14.github.io/plc-can-motor-rig/)** —
-a recorded bench session replayed in the browser. No install, nothing to run.
+**Live demo: [dwijjoshi14.github.io/plc-can-motor-rig](https://dwijjoshi14.github.io/plc-can-motor-rig/)** — a simulated bench session replayed in the browser. No hardware was involved, and the page is marked SIMULATED REPLAY on its face. No install, nothing to run.
+
+Story page: https://dwijjoshi14.github.io/#/work/plc-can-motor-rig · Portfolio: https://dwijjoshi14.github.io/
 
 [![The replay demo: a speed gauge at 2000 rpm, the PLC state machine, both watchdogs live, and a trace of the whole session](docs/live-demo.png)](https://dwijjoshi14.github.io/plc-can-motor-rig/)
 

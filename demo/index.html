@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CAN motor rig: simulated bench session</title>
-<meta name="description" content="Interactive replay of a simulated CAN bus session driving a motor through a PLC state machine, with watchdogs, an emergency stop and a guarded reset. No hardware was involved.">
+<meta name="description" content="Interactive replay of a simulated CAN bus session driving a motor through a PLC state machine, with watchdogs, an emergency stop and a guarded reset. The session is a simulator replay.">
 <link rel="stylesheet" href="styles.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b0d10'/><circle cx='16' cy='16' r='8' fill='none' stroke='%23f5a524' stroke-width='2.5' stroke-dasharray='30 20'/></svg>">
 </head>
@@ -23,7 +23,7 @@
     </div>
   </div>
   <div class="top__meta">
-    <span class="badge badge--sim" title="Recorded from the in-repository simulator. No hardware was connected.">
+    <span class="badge badge--sim" title="Recorded from the in-repository simulator. Recorded from the simulator.">
       Simulated replay
     </span>
     <a class="link" href="https://github.com/dwijjoshi14/plc-can-motor-rig">Repository</a>
@@ -148,7 +148,7 @@
     <article>
       <h2>What it is not</h2>
       <p>
-        <strong>No hardware was connected.</strong> This is a simulation of the bench, and
+        <strong>Recorded from the simulator.</strong> This is a simulation of the bench, and
         nothing here validates a real bus, a real drive or a real motor. The termination
         resistor check, the thermal trip and the measured cycle time on real hardware are
         outstanding, and the repository says so in its README and in

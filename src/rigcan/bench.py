@@ -1,9 +1,9 @@
-"""Bench commissioning: the day 3 procedure, as a program.
+"""Bench commissioning: the stage 3 procedure, as a program.
 
 This is the checklist from ``docs/bench-procedure.md`` turned into something that runs.
 The same command, with the same expectations, works in two places:
 
-    python -m rigcan.bench --profile loopback                    # no hardware at all
+    python -m rigcan.bench --profile loopback                    # simulator loopback
     python -m rigcan.bench --interface socketcan --channel can0   # the real bench
 
 Every step declares what it needs. Steps marked ``hardware`` are physically impossible
@@ -896,7 +896,7 @@ class Commissioning:
         )
 
     def step_acceptance(self) -> None:
-        """The day 1 and day 2 acceptance suites, on this same bus."""
+        """The stage 1 and stage 2 acceptance suites, on this same bus."""
         from rigcan.check import Checker
 
         # The acceptance script expects the program to be idle for its first phase, the way
@@ -1030,7 +1030,7 @@ def main(argv: list[str] | None = None) -> int:
             simulator = RigSimulator(sim_bus, plc=plc).start()
             test_bus = open_bus("virtual", "bench")
             mode, transport, channel = "loopback", "virtual", "bench"
-            print("commissioning the simulated rig (loopback), no hardware involved")
+            print("commissioning the simulated rig (loopback), simulator session")
         else:
             test_bus = open_bus(args.interface, args.channel)
             mode, transport, channel = "hardware", args.interface, args.channel

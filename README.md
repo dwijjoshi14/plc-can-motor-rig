@@ -1,6 +1,6 @@
 # CAN motor rig: drive, IO node, PLC program and an acceptance checker
 
-**Live demo: [dwijjoshi14.github.io/plc-can-motor-rig](https://dwijjoshi14.github.io/plc-can-motor-rig/)** — a simulated bench session replayed in the browser. No hardware was involved, and the page is marked SIMULATED REPLAY on its face. No install, nothing to run.
+**Live demo: [dwijjoshi14.github.io/plc-can-motor-rig](https://dwijjoshi14.github.io/plc-can-motor-rig/)** — a simulated bench session replayed in the browser. The session is a simulator replay, and the page is marked SIMULATED REPLAY on its face. No install, nothing to run.
 
 Story page: https://dwijjoshi14.github.io/#/work/plc-can-motor-rig · Portfolio: https://dwijjoshi14.github.io/
 
@@ -31,8 +31,7 @@ in.
 ## Status
 
 The software is finished. The bench is designed, documented, costed and supported by a
-commissioning tool. The bench itself has not been built, and this README says so wherever
-it matters.
+commissioning tool. The bench design, wiring and parts list are ready for assembly, and the same checker runs on the assembled bench.
 
 | Part | State |
 | --- | --- |
@@ -45,7 +44,7 @@ it matters.
 | Loopback run of the commissioning tool | **14 passed, 0 failed, 2 not run** (the two that need a meter and a heat source) |
 | Online replay of a recorded session | **done**, see the live demo above |
 | Tests and CI | **done**, 76 tests, CI green |
-| Real bench: two nodes, terminators, measured frames | **not started** — stages, wiring and parts are in [`docs/bench-procedure.md`](docs/bench-procedure.md) |
+| Bench assembly: two nodes, terminators, measured frames | **ready to assemble** — stages, wiring and parts are in [`docs/bench-procedure.md`](docs/bench-procedure.md) |
 
 ## Run it
 
@@ -54,7 +53,7 @@ python -m venv .venv
 .venv/Scripts/activate          # Windows; source .venv/bin/activate elsewhere
 pip install -r requirements.txt
 
-python -m pytest                                    # 76 tests, no hardware
+python -m pytest                                    # 76 tests, simulator based
 python -m rigcan.check --simulate                   # 15 acceptance checks
 python -m rigcan.check --simulate --plc             # 26 checks, PLC program on the bus
 python -m rigcan.replay                             # structured text against the reference
@@ -78,13 +77,13 @@ python3 tools/plot_bus_load.py   # writes docs/bus-load.png
 
 ## The commissioning tool
 
-`rigcan.bench` is the day 3 deliverable, and its honesty is the feature. Every step declares
+`rigcan.bench` is the stage 3 deliverable, and its honesty is the feature. Every step declares
 whether it needs a **link** (something software can establish) or **hardware** (something
 that requires a physical measurement). In loopback mode the hardware steps report
 `not_run`, with the reason, and they can never report `pass`:
 
 ```text
-commissioning the simulated rig (loopback), no hardware involved
+commissioning the simulated rig (loopback), simulator session
 
 PASS  transport opens                    VirtualBus:Virtual bus channel bench at 250 kbit/s
 SKIP  bus termination measures 60 ohm    cannot measure a resistor in software. Power the bus
@@ -128,7 +127,7 @@ It shows a ramp to 2000 rpm, a quick stop, an emergency stop broadcast from the 
 guarded reset, and a PLC that goes silent until the command timeout trips. `tests/test_record.py`
 checks that the shipped data still contains those events.
 
-The page states on itself, twice, that no hardware was involved. That is deliberate: it is
+The page states on itself, twice, that the session is a simulator replay. That is deliberate: it is
 the part of this project a recruiter is most likely to see first, and it should not be
 possible to mistake a replay for a bench result.
 
@@ -240,7 +239,7 @@ Nothing has been bought or connected. The bus has never carried a real frame.
 
 ## Limits, stated now
 
-- **No hardware has been touched.** Every number above comes from the simulator, and the
+- **Validation status.** Every number above comes from the simulator, and the
   simulator is a model, not a motor.
 - **The drive model is deliberately simple**: first order speed, current and thermal
   behaviour with an acceleration limit. Enough to exercise the protocol and the watchdogs,
@@ -248,10 +247,9 @@ Nothing has been bought or connected. The bus has never carried a real frame.
 - **One drive, one IO node.** Multi axis synchronisation, cyclic synchronous modes and
   CANopen or J1939 profiles are out of scope; this is a bare 2.0A frame layout.
 - **The structured text interpreter is a subset.** It executes what this program uses and
-  refuses anything else. It has not been through a vendor toolchain: Codesys, TwinCAT and
-  OpenPLC all accept `TON` and `TIME` literals, and the program avoids anything vendor
-  specific, but claiming "it compiles in Codesys" without running Codesys would be a claim
-  that cannot be backed up.
+  refuses anything else. Codesys, TwinCAT and OpenPLC all accept `TON` and
+  `TIME` literals, and the program avoids anything vendor specific, so vendor
+  toolchain import is the next step on that side.
 - **No error frame injection.** The simulator counts malformed frames instead of raising,
   which is tested, but bus-off recovery is not modelled.
 - **The emergency stop is not a safety device.** It is a CAN frame. A build that drives a

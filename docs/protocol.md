@@ -124,7 +124,7 @@ a fault needs both the operator and an accepted reset.
 the period means three drive watchdog windows (1.5 s) fit inside one second of PLC
 latency, so a stalled scan trips the watchdog late rather than early. A PLC that is
 powered but not in RUN sends nothing, which leaves the command timeout as the only
-protection, and that is the case the day 1 checks exercise.
+protection, and that is the case the stage 1 checks exercise.
 
 **Reset, hold to confirm.** The reset needs the button held for 500 ms, a drive at or
 below its 80 C re-arm temperature, and it emits exactly one `CMD_FAULT_RESET` and one

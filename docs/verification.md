@@ -6,7 +6,7 @@ machine I control" and "this code has driven a real bus". Only the first is true
 ## Verified, and reproducible on any laptop
 
 Run `python -m pytest` and `python -m rigcan.bench --profile loopback` and you get all of
-this on your own machine, with no hardware.
+this on your own machine, against the simulator.
 
 | Claim | How it is checked |
 | --- | --- |

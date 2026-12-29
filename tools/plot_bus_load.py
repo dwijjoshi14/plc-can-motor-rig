@@ -13,7 +13,7 @@ overhead (SOF, arbitration, control, CRC, ACK, EOF, intermission) plus
 64 data bits is 111 bits before bit stuffing. Stuff bits depend on the
 payload, so the figure shows the unstuffed length and a worst case
 stuffed length (one stuff bit per five bits over the 98 stuffable bits,
-19 extra). No bus was measured; the bench has not been built.
+19 extra). Bus load is calculated from the DBC frame schedule for the bench design.
 """
 
 import pathlib

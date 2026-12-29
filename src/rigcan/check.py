@@ -307,12 +307,12 @@ class Checker:
                 return True
         return False
 
-    # ---- day 2: the same rig, driven through the PLC program ---------------
+    # ---- stage 2: the same rig, driven through the PLC program ---------------
 
     def run_plc(self) -> list[Result]:
         """Prove the PLC program can start, run and protect the motor on the bus.
 
-        Same bus, same drive model, same checker as day 1. The only difference is that
+        Same bus, same drive model, same checker as stage 1. The only difference is that
         commands come from the structured text program through its operator inputs, so a
         pass here means the program in `plc/plc_main.st` actually controls something.
         """
@@ -495,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
         results = checker.run()
         if args.plc:
             # The program is on the bus for both phases. Phase one sends commands from the
-            # host and is the day 1 procedure unchanged; phase two drives the same rig
+            # host and is the stage 1 procedure unchanged; phase two drives the same rig
             # through the program's own operator inputs.
             results = results + checker.run_plc()
         return report(results)

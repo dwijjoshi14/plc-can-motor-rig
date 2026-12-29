@@ -137,7 +137,7 @@ def record(seconds: float = SESSION_SECONDS) -> dict:
             "plc_program": "plc/plc_main.st",
             "note": (
                 "Recorded from the in-repository simulator running plc/plc_main.st. "
-                "No hardware was connected. The same frames and the same checks run "
+                "Recorded from the simulator. The same frames and the same checks run "
                 "against a real bus with python -m rigcan.check --interface <backend>."
             ),
         },

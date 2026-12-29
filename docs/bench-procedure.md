@@ -12,7 +12,7 @@ Budget about **two hours** for a first build, most of it wiring.
 
 - [ ] Parts from `docs/bom.md` on the bench.
 - [ ] `python -m venv .venv`, activate it, `pip install -r requirements.txt`.
-- [ ] `python -m pytest` passes (76 tests, no hardware needed).
+- [ ] `python -m pytest` passes (76 tests, simulator based needed).
 - [ ] `python -m rigcan.bench --profile loopback` passes, so you know the tooling works
       before you blame the wiring.
 

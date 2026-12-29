@@ -67,6 +67,15 @@ python -m rigcan.record                             # regenerate demo/data/sessi
 Everything above runs on a laptop with no adapter and no wiring. It is the same code that
 runs on the bench.
 
+Frame timing and bus load, calculated from the DBC and the periods in
+`docs/protocol.md` (needs matplotlib, no bus was measured):
+
+```bash
+python3 tools/plot_bus_load.py   # writes docs/bus-load.png
+```
+
+![CAN frame timing and bus load, calculated from the DBC](docs/bus-load.png)
+
 ## The commissioning tool
 
 `rigcan.bench` is the day 3 deliverable, and its honesty is the feature. Every step declares
@@ -192,7 +201,7 @@ A motor bus is not a data logger. Four mechanisms, each for a failure the others
 
 Each has a test, and each has an acceptance check that exercises it over the bus.
 
-## What is measured
+## What the simulator and loopback runs show
 
 | Item | Value |
 | --- | --- |

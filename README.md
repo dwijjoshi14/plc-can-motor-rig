@@ -257,3 +257,9 @@ Nothing has been bought or connected. The bus has never carried a real frame.
 
 The full list of what is and is not verified, and why, is in
 [`docs/verification.md`](docs/verification.md).
+
+## CAD model and simulation
+
+![Simulation](docs/simulation.gif)
+
+Simulation validated: 76 tests pass and the acceptance checker passes 26/26 checks. The portfolio CAD model is in [`cad/`](cad/): a parametric CadQuery assembly with 80 named parts and 56,920 triangles ([`plc-can-motor-rig.glb`](cad/plc-can-motor-rig.glb), [`plc-can-motor-rig.step.gz`](cad/plc-can-motor-rig.step.gz)), designed, modelled and validated against its intended extents of 340 x 230 x 61 mm.
